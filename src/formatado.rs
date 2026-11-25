@@ -702,7 +702,7 @@ impl Grafico {
                 .filter(|i| so_estas.as_ref().map_or(true, |l| l.contains(i))).map(|i| {
                 let item = e.legenda.itens.get(&i);
                 let nome = item.and_then(|it| it.texto.clone()).unwrap_or_else(|| {
-                    if pizza { self.categorias[i].clone() } else { self.series[i].nome.clone() }
+                    if pizza { crate::categoria_legivel(&self.categorias[i]) } else { self.series[i].nome.clone() }
                 });
                 let cor = item.and_then(|it| it.cor).map(|c| c.0)
                     .unwrap_or_else(|| if pizza { r.cor_ponto(self, 0, i) } else { r.cor_serie(self, i) });
@@ -900,7 +900,7 @@ impl Grafico {
             if mostra {
                 let mut partes = Vec::new();
                 if rot.categoria.unwrap_or(categoria_padrao) {
-                    partes.push(self.categorias[i].clone());
+                    partes.push(crate::categoria_legivel(&self.categorias[i]));
                 }
                 if rot.valor.unwrap_or(false) {
                     partes.push(formatar(v, rot.formato.unwrap_or_default(), casas_de(v)));
@@ -1013,7 +1013,19 @@ impl Grafico {
             let rad = g.to_radians();
             (lw * rad.sin().abs() + f.tamanho * rad.cos().abs()).max(f.tamanho)
         };
-        let cats: Vec<String> = if dispersao { rot_x_num.clone() } else { self.categorias.clone() };
+        // Categorias em vários níveis (SEP_NIVEL): o eixo de baixo mostra só o nível de dentro e uma faixa por nível de
+        // fora; nas barras deitadas, os níveis unidos numa etiqueta só.
+        let niveis = if dispersao || horizontal { 0 } else {
+            self.categorias.iter().map(|c| c.matches(crate::SEP_NIVEL).count()).max().unwrap_or(0)
+        };
+        let cats: Vec<String> = if dispersao {
+            rot_x_num.clone()
+        } else if niveis > 0 {
+            self.categorias.iter().map(|c| c.rsplit(crate::SEP_NIVEL).next().unwrap_or("").to_owned()).collect()
+        } else {
+            self.categorias.iter().map(|c| crate::categoria_legivel(c)).collect()
+        };
+        let alt_nivel = f_eixo_x.tamanho * 1.5;
         // Eixo das categorias (embaixo; à esquerda nas barras) e de valores.
         let (rot_baixo, f_baixo, giro_baixo, vis_baixo, rot_esq, f_esq, vis_esq) = if horizontal {
             (rot_y.clone(), f_eixo_y.clone(), giro_y, vis_y, cats.clone(), f_eixo_x.clone(), vis_x)
@@ -1022,6 +1034,10 @@ impl Grafico {
         };
         let lw_baixo = larg(&rot_baixo, &f_baixo).min(caixa.w * 0.4);
         let mut inf = if vis_baixo { alt_girado(lw_baixo, &f_baixo, giro_baixo) + 8.0 } else { 0.0 };
+        let inf_dentro = inf;
+        if vis_baixo {
+            inf += alt_nivel * niveis as f32;
+        }
         let mut esq = if vis_esq { larg(&rot_esq, &f_esq).min(caixa.w * 0.35) + 8.0 } else { 0.0 };
         let mut dir = if tem_y2 && vis_y2 && !horizontal { larg(&rot_y2, &f_eixo_y2) + 8.0 } else { lw_baixo.min(60.0) / 2.0 };
         // O primeiro rótulo das categorias fica centrado no começo do eixo:
@@ -1175,7 +1191,7 @@ impl Grafico {
                     p.push(serie.nome.clone());
                 }
                 if rot.categoria.unwrap_or(false) {
-                    p.push(self.categorias[i].clone());
+                    p.push(crate::categoria_legivel(&self.categorias[i]));
                 }
                 if rot.valor.unwrap_or(true) {
                     p.push(formatar(v, rot.formato.or(e.eixo_y.formato).unwrap_or_default(), casas_de(v)));
@@ -1498,7 +1514,7 @@ impl Grafico {
             }
             if vis_x {
                 let max_w = esq - 8.0 - if tit_esq.is_some() { f_te.tamanho * 1.4 } else { 0.0 };
-                for (i, c) in self.categorias.iter().enumerate() {
+                for (i, c) in cats.iter().enumerate() {
                     d.texto(plot.x - 6.0, cat_px(i) + f_eixo_x.tamanho * 0.35, &cortar(c, max_w, f_eixo_x.tamanho), &f_eixo_x, Ancora::Fim, 0.0, "rotulo-x");
                 }
             }
@@ -1522,7 +1538,48 @@ impl Grafico {
                     let passo = ((cabe / espaco).ceil() as usize).max(1);
                     let lim = if giro_x.abs() > 0.01 { lw_baixo } else { espaco * passo as f32 - 4.0 };
                     for i in (0..n).step_by(passo) {
-                        rotulo_baixo(d, cat_px(i), &cortar(&self.categorias[i], lim, f_eixo_x.tamanho), &f_eixo_x, giro_x, "rotulo-x");
+                        rotulo_baixo(d, cat_px(i), &cortar(&cats[i], lim, f_eixo_x.tamanho), &f_eixo_x, giro_x, "rotulo-x");
+                    }
+                    // Níveis de fora: cada trecho de categorias seguidas com o mesmo nível ganha o nome centrado
+                    // embaixo dele, entre traços (o de fora fica mais embaixo).
+                    let cor_eixo_niveis = r.eixo_cor();
+                    let limite = |i: usize| -> f32 {
+                        // A borda entre a categoria i-1 e a i (0 e n são as pontas da área).
+                        let t = if i == 0 { 0.0 } else if i >= n { 1.0 } else if centro_cat { i as f32 / n as f32 }
+                            else { (i as f32 - 0.5) / (n - 1) as f32 };
+                        let t = if e.eixo_x.invertido { 1.0 - t } else { t };
+                        dados.x + dados.w * t
+                    };
+                    for nivel in 0..niveis {
+                        let topo = borda_baixo + inf_dentro + alt_nivel * (niveis - 1 - nivel) as f32;
+                        let fundo = topo + alt_nivel;
+                        // A chave do trecho: os níveis de fora até este (o de dentro, o eixo, não conta).
+                        let chave = |i: usize| -> &str {
+                            let c = self.categorias[i].as_str();
+                            let fim = c.match_indices(crate::SEP_NIVEL).nth(nivel).map_or(c.len(), |(k, _)| k);
+                            &c[..fim]
+                        };
+                        let mut i0 = 0;
+                        while i0 < n {
+                            let mut i1 = i0 + 1;
+                            while i1 < n && chave(i1) == chave(i0) {
+                                i1 += 1;
+                            }
+                            let (a, b) = (limite(i0), limite(i1));
+                            let (a, b) = (a.min(b), a.max(b));
+                            if let Some((c, es, t)) = r.linha(&e.eixo_x.linha, true, cor_eixo_niveis, 1.0) {
+                                if b - a >= 3.0 {
+                                    d.linha(a, borda_baixo, a, fundo, c, es, t, "nivel-x");
+                                    d.linha(b, borda_baixo, b, fundo, c, es, t, "nivel-x");
+                                }
+                            }
+                            let nome = chave(i0).rsplit(crate::SEP_NIVEL).next().unwrap_or("");
+                            if b - a >= f_eixo_x.tamanho * 1.5 {
+                                d.texto((a + b) / 2.0, topo + f_eixo_x.tamanho * 1.05, &cortar(nome, b - a - 4.0, f_eixo_x.tamanho),
+                                    &f_eixo_x, Ancora::Meio, 0.0, "rotulo-x-nivel");
+                            }
+                            i0 = i1;
+                        }
                     }
                 }
             }
@@ -1569,6 +1626,26 @@ mod testes {
             let i = l.find(&k)? + k.len();
             l[i..].split('"').next()?.parse().ok()
         }).collect()
+    }
+
+    #[test]
+    fn eixo_x_em_dois_niveis_mostra_o_de_dentro_e_uma_faixa_do_de_fora() {
+        let sep = crate::SEP_NIVEL;
+        for tipo in [Tipo::Colunas, Tipo::Linhas] {
+            let mut gr = g(tipo);
+            gr.categorias = vec![format!("L1{sep}A"), format!("L1{sep}B"), format!("L2{sep}A")];
+            let svg = gr.exportar_svg_formatado(600.0, 300.0, &EstiloGrafico::default()).unwrap();
+            assert!(!svg.contains(sep), "o separador nunca vai para o desenho");
+            // O de dentro aparece sozinho; cada trecho do de fora, uma vez.
+            assert_eq!(svg.matches("rotulo-x-nivel").count(), 2, "{tipo:?}");
+            assert!(svg.contains(">L1<") && svg.contains(">L2<") && svg.contains(">B<"));
+            assert!(svg.contains("nivel-x"));
+        }
+        // Barras deitadas: os níveis numa etiqueta só.
+        let mut gr = g(Tipo::Barras);
+        gr.categorias = vec![format!("L1{sep}A"), format!("L1{sep}B"), format!("L2{sep}A")];
+        let svg = gr.exportar_svg_formatado(600.0, 300.0, &EstiloGrafico::default()).unwrap();
+        assert!(svg.contains(">L1 ›") && !svg.contains(sep), "rótulo deitado com os níveis unidos");
     }
 
     #[test]

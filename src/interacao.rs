@@ -122,7 +122,7 @@ impl Grafico {
         AlvoGrafico {
             serie, categoria,
             nome_serie: self.series[serie].nome.clone(),
-            rotulo_categoria: self.categorias[categoria].clone(),
+            rotulo_categoria: crate::categoria_legivel(&self.categorias[categoria]),
             valor: self.series[serie].valores[categoria],
         }
     }

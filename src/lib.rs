@@ -30,6 +30,15 @@ mod rotulos;
 mod desenho;
 mod moldura;
 mod serde_cor;
+/// Separa os níveis de uma categoria em vários níveis ("Linha 1\u{1f}Bloco A"): o de fora primeiro, o
+/// mais perto do eixo por último. O eixo X desenha uma faixa de rótulos por nível, como o Power BI e o Excel.
+pub const SEP_NIVEL: char = '\u{1f}';
+
+/// A categoria para ler (dica, rótulo de dado): os níveis unidos por " › ".
+pub fn categoria_legivel(c: &str) -> String {
+    if c.contains(SEP_NIVEL) { c.split(SEP_NIVEL).collect::<Vec<_>>().join(" › ") } else { c.to_owned() }
+}
+
 pub use aparencia::{AparenciaGrafico, LayoutGrafico, Marcador};
 // Modelo de estilo serializável do painel "Formatar gráfico" (vindo do featheroffice-charts).
 // `estilo::temas` não é reexportado: na raiz, `temas` são as temáticas de cores.

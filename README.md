@@ -125,7 +125,7 @@ Legenda da última coluna (**OOXML**): como o tipo é gravado em `.xlsx`,
 | T16 | Régua de progresso | Progress bar | barra única 0-100%, vários itens | Planejado | combinação |
 | T17 | Pictograma | Pictogram / isotype | ícone repetido ou barra preenchida por figura | Planejado | imagem/formas |
 | T18 | Waffle | Waffle chart | grade 10x10 de quadrados, proporção | Planejado | imagem/formas |
-| T19 | Colunas com subcategorias | Multi-level category column | eixo com categorias em dois ou mais níveis | Planejado | nativo (`c:multiLvlStrRef`) |
+| T19 | Colunas com subcategorias | Multi-level category column | eixo com categorias em dois ou mais níveis: o de dentro no eixo e uma faixa por nível de fora (categoria com os níveis unidos por `SEP_NIVEL`; `categoria_legivel` dá "A › B") | Parcial | nativo (`c:multiLvlStrRef`; hoje o app grava o rótulo unido) |
 
 ### 1.2 Linhas
 
@@ -367,7 +367,7 @@ Eixo X (categorias ou valores), Y (valores), Y secundário, X secundário e Z
 | Marcas (ticks) principais e secundárias | dentro, fora, cruzando, nenhuma; comprimento; espessura | Parcial (marca interna fixa de 4) |
 | Quebra de eixo | corte para valores discrepantes, com símbolo | Planejado |
 | Eixo de datas | unidade base e principal (dia, mês, ano), formato pt-BR | Planejado |
-| Eixo de categorias em níveis | agrupamento com chaves | Planejado |
+| Eixo de categorias em níveis | agrupamento com chaves (`SEP_NIVEL`) | Pronto (v0.3.6) |
 | Eixo de categorias reverso e ordenação | por valor, por nome | Planejado |
 | Eixo polar (ângulo inicial, sentido) | radar, polar, rosca | Planejado |
 | Linha de referência | valor fixo, média, mediana, meta, com rótulo e estilo | Planejado |
